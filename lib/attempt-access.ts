@@ -12,5 +12,7 @@ export function ownsAttempt(
   user: { id: string } | null,
   guest: string | undefined,
 ) {
-  return attempt.userId !== null ? attempt.userId === user?.id : isGuestId(guest) && attempt.guestSessionId === guest;
+  return attempt.userId !== null
+    ? attempt.userId === user?.id
+    : isGuestId(guest) && attempt.guestSessionId === guest;
 }

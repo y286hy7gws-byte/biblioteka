@@ -1,4 +1,5 @@
-export type QuestionKind = "SINGLE" | "MULTIPLE" | "CALCULATION" | "TEXT_ANALYSIS" | "TABLE_ANALYSIS" | "DIAGRAM_ANALYSIS";
+export type QuestionKind =
+  "SINGLE" | "MULTIPLE" | "CALCULATION" | "TEXT_ANALYSIS" | "TABLE_ANALYSIS" | "DIAGRAM_ANALYSIS";
 export type Difficulty = "EASY" | "MEDIUM" | "HARD";
 export type LanguageCode = "ru" | "kk";
 

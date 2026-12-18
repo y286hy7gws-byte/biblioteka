@@ -40,7 +40,8 @@ export function parseSelection({ lang, p1, p2 }: Record<string, unknown>): Selec
     p1 === p2 ||
     !profileSubjects.some(({ code }) => code === p1) ||
     !profileSubjects.some(({ code }) => code === p2)
-  ) return null;
+  )
+    return null;
 
   return { lang, p1, p2 };
 }
@@ -62,10 +63,10 @@ export function normalizeAnswers(value: unknown, questions: Question[]): Answers
       (question.type === "SINGLE" && selected.length > 1) ||
       new Set(selected).size !== selected.length ||
       !selected.every((optionId) => question.options.some((option) => option.id === optionId))
-    ) return null;
+    )
+      return null;
     if (selected.length) answers[id] = selected;
   }
 
   return answers;
 }
-

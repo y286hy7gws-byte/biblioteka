@@ -10,7 +10,11 @@ declare module "next-auth" {
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  secret: process.env.AUTH_SECRET ?? (process.env.NODE_ENV === "development" ? "qadam-local-development-secret-change-before-deploy" : undefined),
+  secret:
+    process.env.AUTH_SECRET ??
+    (process.env.NODE_ENV === "development"
+      ? "qadam-local-development-secret-change-before-deploy"
+      : undefined),
   session: { strategy: "jwt" },
   pages: { signIn: "/account" },
   providers: [

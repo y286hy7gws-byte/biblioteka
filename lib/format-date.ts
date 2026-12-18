@@ -5,6 +5,7 @@ export function formatUntil(date: Date, lang: "ru" | "kk") {
     year: "numeric",
     timeZone: "Asia/Almaty",
   }).formatToParts(date);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
   return `${part("day")} ${part("month")} ${part("year")}`.trim();
 }

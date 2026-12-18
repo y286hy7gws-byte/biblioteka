@@ -12,12 +12,25 @@ model User {
   name              String
   passwordHash      String?
   subscriptionUntil DateTime?
+  plan              String            @default("free")
+  trialEndsAt       DateTime?
+  referralCode      String?           @unique
+  referredById      String?
+  referredBy        User?             @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals         User[]            @relation("UserReferrals")
   telegramChatId    String?           @unique
   createdAt         DateTime          @default(now())
   goalScore         Int               @default(120)
   attempts          TestAttempt[]
   answerAttempts    AnswerAttempt[]
   practiceSessions  PracticeSession[]
+  studyPlans        StudyPlan[]
+  refundRequests    RefundRequest[]
+  referralCodes     ReferralCode[]
+  referredPayments  ReferralPayment[] @relation("ReferredUser")
+  studyDays         StudyDay[]
+  achievements      Achievement[]
+  payments          PaymentRecord[]
 }
 
 model Subject {
@@ -31,6 +44,50 @@ model Subject {
   practiceSessions PracticeSession[]
   curriculumTopics CurriculumTopic[]
   bankQuestions    BankQuestion[]
+}
+
+model SubjectPair {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  subject1Code String
+  subject2Code String
+  nameRu     String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+}
+
+model StudyDay {
+  id        String   @id @default(cuid())
+  userId    String
+  date      String
+  activities Int     @default(1)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+model Achievement {
+  id          String   @id @default(cuid())
+  userId      String
+  code        String
+  earnedAt    DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, code])
+}
+
+model PaymentRecord {
+  id          String   @id @default(cuid())
+  userId      String
+  provider    String
+  externalId  String?  @unique
+  plan        String
+  amount      Int
+  status      String   @default("PENDING")
+  refundStatus String  @default("NONE")
+  createdAt   DateTime @default(now())
+  refundedAt  DateTime?
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, status])
 }
 
 model Variant {
@@ -96,7 +153,7 @@ model CurriculumSource {
   url        String?
   version    String
   license    String?
-  sourceText String?           @db.Text
+  sourceText String?
   verifiedAt DateTime?
   topics     CurriculumTopic[]
   createdAt  DateTime          @default(now())
@@ -171,8 +228,8 @@ model GenerationJob {
   language       String
   provider       String
   model          String
-  maxCostUsd     Decimal        @default(0) @db.Decimal(10, 4)
-  actualCostUsd  Decimal?       @db.Decimal(10, 4)
+  maxCostUsd     Float          @default(0)
+  actualCostUsd  Float?
   inputTokens    Int            @default(0)
   outputTokens   Int            @default(0)
   attempts       Int            @default(0)
@@ -232,4 +289,73 @@ model PracticeSession {
   subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+// Qadam guarantee plan, generated from the diagnostic and final attempts.
+model StudyPlan {
+  id                    String     @id @default(cuid())
+  userId                String
+  baselineAttemptId     String     @unique
+  finalAttemptId        String?    @unique
+  baselineTopicScores   Json
+  startsAt              DateTime   @default(now())
+  finalAttemptAvailableAt DateTime
+  createdAt             DateTime   @default(now())
+  user                  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks                 PlanTask[]
+  refundRequest         RefundRequest?
+  @@index([userId, startsAt])
+}
+
+model PlanTask {
+  id          String    @id @default(cuid())
+  userId      String
+  day         Int
+  taskId      String
+  title       String
+  topic       String
+  completedAt DateTime?
+  studyPlanId String
+  studyPlan   StudyPlan @relation(fields: [studyPlanId], references: [id], onDelete: Cascade)
+  @@unique([studyPlanId, day, taskId])
+  @@index([userId, day])
+}
+
+model RefundRequest {
+  id          String    @id @default(cuid())
+  userId      String
+  studyPlanId String    @unique
+  status      String    @default("PENDING")
+  requestedAt DateTime  @default(now())
+  resolvedAt  DateTime?
+  note        String?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studyPlan   StudyPlan @relation(fields: [studyPlanId], references: [id], onDelete: Cascade)
+  @@index([userId, status])
+}
+
+model ReferralCode {
+  id        String            @id @default(cuid())
+  code      String            @unique
+  ownerId   String
+  owner     User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  payments  ReferralPayment[]
+  createdAt DateTime          @default(now())
+  @@index([ownerId])
+}
+
+model ReferralPayment {
+  id             String       @id @default(cuid())
+  referralCodeId String
+  referredUserId String
+  amountPaid     Int
+  discountAmount Int          @default(0)
+  commission     Int
+  paidAt         DateTime     @default(now())
+  payoutAt       DateTime
+  paidOutAt      DateTime?
+  referralCode   ReferralCode @relation(fields: [referralCodeId], references: [id], onDelete: Restrict)
+  referredUser   User         @relation("ReferredUser", fields: [referredUserId], references: [id], onDelete: Cascade)
+  @@unique([referredUserId])
+  @@index([referralCodeId, payoutAt])
 }

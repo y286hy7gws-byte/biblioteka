@@ -1,12 +1,12 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { currentUser, hasSubscription } from "@/lib/account";
 import { demoPaymentsEnabled, demoSubscriptionUntil } from "@/lib/demo-subscription";
 import { formatUntil } from "@/lib/format-date";
+import { resolveLanguage } from "@/lib/i18n-server";
 import { parsePlan, plans } from "@/lib/plans";
 import DashboardView from "./dashboard-view";
-
-export const metadata = { title: "Подготовка · Qadam" };
 
 type Props = {
   searchParams: Promise<{
@@ -20,10 +20,16 @@ function first(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const query = await searchParams;
+  const lang = await resolveLanguage(first(query.lang));
+  return { title: lang === "kk" ? "Дайындық · Qadam" : "Подготовка · Qadam" };
+}
+
 async function Content({ searchParams }: Props) {
   await connection();
   const query = await searchParams;
-  const lang = first(query.lang) === "kk" ? "kk" : "ru";
+  const lang = await resolveLanguage(first(query.lang));
   const welcome = first(query.welcome) === "1";
   const planId = parsePlan(first(query.plan));
 
@@ -55,11 +61,14 @@ async function Content({ searchParams }: Props) {
 
 export default function DashboardPage(props: Props) {
   return (
-    <Suspense fallback={<div className="mx-auto mt-16 h-48 max-w-3xl animate-pulse rounded-2xl bg-indigo-50" />}>
+    <Suspense
+      fallback={
+        <div className="mx-auto mt-16 h-48 max-w-3xl animate-pulse rounded-2xl bg-indigo-50" />
+      }
+    >
       <Content {...props} />
     </Suspense>
   );
 }
 
 export const instant = false;
-

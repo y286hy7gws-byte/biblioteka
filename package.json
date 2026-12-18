@@ -9,19 +9,27 @@
     "db:dev": "node scripts/start-local-db.mjs",
     "lint": "eslint",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "seed": "node --experimental-strip-types prisma/seed.ts"
+    "seed": "node --experimental-strip-types prisma/seed.ts",
+    "import:parquet": "node --experimental-strip-types scripts/import-parquet.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:push": "prisma db push"
   },
   "dependencies": {
+    "@prisma/adapter-better-sqlite3": "^7.10.1",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "7.10.1",
     "@types/pg": "^8.23.1",
+    "better-sqlite3": "^13.2.0",
+    "hyparquet": "^1.35.1",
     "lucide-react": "^1.88.0",
     "next": "16.5.0",
     "next-auth": "5.0.0-beta.32",
     "pg": "^8.23.1",
     "prisma": "7.10.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -30,6 +38,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "prettier": "^3.10.3",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }

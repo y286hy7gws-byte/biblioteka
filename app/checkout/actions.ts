@@ -1,62 +1,26 @@
-"use server";
-
-import { cookies } from "next/headers";
+﻿"use server";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/account";
-import { demoPaymentsEnabled, demoSubscriptionCookie } from "@/lib/demo-subscription";
-import { getDb } from "@/lib/db";
-import { parsePlan, plans } from "@/lib/plans";
-
+import { paymentProvider } from "@/lib/payment-provider";
+import { parsePlan } from "@/lib/plans";
+import { z } from "zod";
 export type CheckoutError = "unauthorized" | "invalid" | "failed" | null;
-
-const paymentMethods = ["kaspi", "freedom", "card"];
-
-function readCheckout(data: FormData) {
-  const planId = parsePlan(data.get("plan"));
-  const method = data.get("method");
-  if (!planId || typeof method !== "string" || !paymentMethods.includes(method) || data.get("terms") !== "on") return null;
-  return { planId, method, lang: data.get("lang") === "kk" ? "kk" : "ru" } as const;
-}
-
 export async function payForPlan(_state: CheckoutError, data: FormData): Promise<CheckoutError> {
-  const input = readCheckout(data);
-  if (!input) return "invalid";
-
-  let user;
-  try {
-    user = await currentUser();
-  } catch (error) {
-    console.error("Failed to load account for checkout", error);
-    return "failed";
-  }
+  const parsed = z
+    .object({ plan: z.string(), terms: z.literal("on") })
+    .safeParse({ plan: data.get("plan"), terms: data.get("terms") });
+  const planId = parsed.success ? parsePlan(parsed.data.plan) : null;
+  if (!planId) return "invalid";
+  const user = await currentUser();
   if (!user) return "unauthorized";
-
-  const now = new Date();
-  const start = user.subscriptionUntil && user.subscriptionUntil > now ? user.subscriptionUntil : now;
-  const until = new Date(start.getTime() + plans[input.planId].days * 24 * 60 * 60 * 1000);
-
+  let checkout;
   try {
-    await getDb().user.update({ where: { id: user.id }, data: { subscriptionUntil: until } });
-  } catch (error) {
-    console.error("Failed to activate subscription", error);
+    checkout = await paymentProvider().createCheckout({ userId: user.id, planId });
+  } catch {
     return "failed";
   }
-
-  redirect(`/dashboard?welcome=1&plan=${input.planId}&lang=${input.lang}`);
+  redirect(checkout.checkoutUrl);
 }
-
-export async function startDemoSubscription(_state: CheckoutError, data: FormData): Promise<CheckoutError> {
-  if (!demoPaymentsEnabled()) return "invalid";
-  const input = readCheckout(data);
-  if (!input) return "invalid";
-
-  const until = new Date(Date.now() + plans[input.planId].days * 24 * 60 * 60 * 1000);
-  (await cookies()).set(demoSubscriptionCookie, until.toISOString(), {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: plans[input.planId].days * 24 * 60 * 60,
-  });
-
-  redirect(`/dashboard?welcome=1&plan=${input.planId}&lang=${input.lang}`);
+export async function startDemoSubscription(state: CheckoutError, data: FormData) {
+  return payForPlan(state, data);
 }

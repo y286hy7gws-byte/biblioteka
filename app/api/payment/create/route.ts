@@ -1,14 +1,17 @@
 ﻿import { currentUser } from "@/lib/account";
-import { isRecord } from "@/lib/test";
+import { paymentProvider } from "@/lib/payment-provider";
+import { parsePlan } from "@/lib/plans";
+import { z } from "zod";
 
 export async function POST(request: Request) {
-  if (!await currentUser()) return Response.json({ error: "unauthorized" }, { status: 401 });
-
-  const input: unknown = await request.json().catch(() => null);
-  if (
-    !isRecord(input) ||
-    (input.provider !== "freedom_pay" && input.provider !== "tiptop_pay" && input.provider !== "kaspi")
-  ) return Response.json({ error: "invalid_provider" }, { status: 400 });
-
-  return Response.json({ error: "payment_provider_not_configured" }, { status: 501 });
+  const user = await currentUser();
+  if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+  const parsed = z.object({ plan: z.string() }).safeParse(await request.json().catch(() => null));
+  const planId = parsed.success ? parsePlan(parsed.data.plan) : null;
+  if (!planId) return Response.json({ error: "invalid_request" }, { status: 400 });
+  try {
+    return Response.json(await paymentProvider().createCheckout({ userId: user.id, planId }));
+  } catch {
+    return Response.json({ error: "payment_provider_unavailable" }, { status: 503 });
+  }
 }

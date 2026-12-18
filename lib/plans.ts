@@ -14,7 +14,8 @@ export type Plan = {
   descriptionKk: string;
   featuresRu: string[];
   featuresKk: string[];
-  days: number;
+  days?: number;
+  accessUntil?: string;
   popular: boolean;
 };
 
@@ -28,8 +29,10 @@ export const plans: Record<PlanId, Plan> = {
     periodKk: "/ ай",
     durationRu: "Доступ на 30 дней",
     durationKk: "30 күнге қолжетімді",
-    descriptionRu: "Доступ к тренировочным вариантам и ИИ-разбору ошибок. Подходит, чтобы готовиться в своём темпе.",
-    descriptionKk: "Жаттығу нұсқалары мен қателерді ЖИ талдауына қолжетімділік. Өз қарқыныңмен дайындалуға арналған.",
+    descriptionRu:
+      "Доступ к тренировочным вариантам и ИИ-разбору ошибок. Подходит, чтобы готовиться в своём темпе.",
+    descriptionKk:
+      "Жаттығу нұсқалары мен қателерді ЖИ талдауына қолжетімділік. Өз қарқыныңмен дайындалуға арналған.",
     featuresRu: [
       "Все тренировочные варианты ЕНТ",
       "ИИ-разбор ошибок",
@@ -43,7 +46,7 @@ export const plans: Record<PlanId, Plan> = {
       "Күн сайынғы дайындық жоспары",
     ],
     days: 30,
-    popular: true,
+    popular: false,
   },
   sprint: {
     id: "sprint",
@@ -52,29 +55,39 @@ export const plans: Record<PlanId, Plan> = {
     price: 11990,
     periodRu: "за курс",
     periodKk: "курс үшін",
-    durationRu: "Доступ на 90 дней",
-    durationKk: "90 күнге қолжетімді",
-    descriptionRu: "Интенсивная подготовка к экзамену: все варианты, ИИ-разбор и тренажёр в Telegram.",
-    descriptionKk: "Емтиханға қарқынды дайындық: барлық нұсқалар, ЖИ талдауы және Telegram жаттықтырғышы.",
+    durationRu: "Доступ до 10 июля 2027",
+    durationKk: "2027 жылдың 10 шілдесіне дейін қолжетімді",
+    descriptionRu:
+      "Интенсивная подготовка к экзамену: все варианты, ИИ-разбор и тренажёр в Telegram (скоро).",
+    descriptionKk:
+      "Емтиханға қарқынды дайындық: барлық нұсқалар, ЖИ талдауы және Telegram жаттықтырғышы (жақында).",
     featuresRu: [
       "Всё из тарифа «Базовый»",
-      "Тренажёр в Telegram",
+      "Тренажёр в Telegram — скоро",
       "Интенсивный план до гранта",
       "Приоритетная поддержка",
     ],
     featuresKk: [
       "«Базалық» тарифтегінің барлығы",
-      "Telegram жаттықтырғышы",
+      "Telegram жаттықтырғышы — жақында",
       "Грантқа дейінгі қарқынды жоспар",
       "Басымдықты қолдау",
     ],
-    days: 90,
-    popular: false,
+    accessUntil: "2027-07-10T23:59:59.999+05:00",
+    popular: true,
   },
 };
 
+export function planAccessUntil(planId: PlanId, now = new Date()) {
+  const plan = plans[planId];
+  if (plan.accessUntil) return new Date(plan.accessUntil);
+  return new Date(now.getTime() + (plan.days ?? 0) * 86400000);
+}
+
 export function parsePlan(value: unknown): PlanId | null {
-  return typeof value === "string" && (planIds as readonly string[]).includes(value) ? value as PlanId : null;
+  return typeof value === "string" && (planIds as readonly string[]).includes(value)
+    ? (value as PlanId)
+    : null;
 }
 
 export function formatPrice(price: number) {

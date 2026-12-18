@@ -1,29 +1,58 @@
 ﻿"use client";
-
 import { useState } from "react";
-import { profileSubjects, type Language } from "@/lib/test";
+import { subjectPairName } from "@/lib/i18n";
+import type { Language } from "@/lib/test";
 
-export default function VariantStart({ id, codes, lang }: { id: string; codes: string[]; lang: Language }) {
-  const profiles = profileSubjects.filter(({ code }) => codes.includes(code));
-  const [first, setFirst] = useState<string>(profiles[0].code);
-  const [second, setSecond] = useState<string>(profiles[1].code);
+type Pair = { code: string; subject1Code: string; subject2Code: string; nameRu: string };
+
+export default function VariantStart({
+  id,
+  pairs,
+  lang,
+}: {
+  id: string;
+  pairs: Pair[];
+  lang: Language;
+}) {
+  const [code, setCode] = useState(pairs[0]?.code ?? "");
+  const pair = pairs.find((item) => item.code === code);
   const kk = lang === "kk";
-
   return (
     <form action={`/test/${id}`} className="mt-3 flex flex-wrap items-end gap-2">
       <input type="hidden" name="lang" value={lang} />
-      {([
-        ["p1", kk ? "Бірінші бейіндік пән" : "Первый профильный", first, second, setFirst],
-        ["p2", kk ? "Екінші бейіндік пән" : "Второй профильный", second, first, setSecond],
-      ] as const).map(([name, label, selected, other, update]) => (
-        <label key={name} className="grid gap-1 text-xs font-semibold text-slate-600">
-          {label}
-          <select className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-900" name={name} value={selected} onChange={(event) => update(event.target.value)}>
-            {profiles.map((profile) => <option key={profile.code} value={profile.code} disabled={profile.code === other}>{profile[lang]}</option>)}
-          </select>
-        </label>
-      ))}
-      <button className="cursor-pointer rounded-lg bg-indigo-600 px-3 py-2 text-sm font-bold text-white">{kk ? "Бастау" : "Начать"}</button>
+      {pair && (
+        <>
+          <input type="hidden" name="p1" value={pair.subject1Code} />
+          <input type="hidden" name="p2" value={pair.subject2Code} />
+        </>
+      )}
+      <label className="grid gap-1 text-xs font-semibold text-slate-600">
+        {kk ? "Бейіндік жұп" : "Профильная пара"}
+        <select
+          name="pair"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-900"
+        >
+          {pairs.map((item) => (
+            <option key={item.code} value={item.code}>
+              {subjectPairName(
+                item.code,
+                item.subject1Code,
+                item.subject2Code,
+                lang,
+                item.nameRu,
+              )}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        disabled={!pair}
+        className="cursor-pointer rounded-lg bg-indigo-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-50"
+      >
+        {kk ? "Бастау" : "Начать"}
+      </button>
     </form>
   );
 }

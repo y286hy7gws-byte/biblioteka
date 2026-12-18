@@ -1,43 +1,135 @@
-"use client";
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { currentUser, hasSubscription } from "@/lib/account";
+import { getDb } from "@/lib/db";
+import { resolveLanguage } from "@/lib/i18n-server";
+import { parquetSubjectByCode } from "@/lib/parquet-import";
+import { toPracticeQuestion, type PracticeMistake, type PracticeSubject } from "@/lib/practice";
+import PracticeView from "./practice-view";
 
-import { useState } from "react";
-import { ArrowRight, CheckCircle2, RotateCcw, Send, Sparkles, XCircle } from "lucide-react";
-import PlatformShell from "@/components/platform-shell";
+type Props = {
+  searchParams: Promise<{ tab?: string | string[]; lang?: string | string[] }>;
+};
 
-const subjects = ["Математика", "Физика", "История Казахстана", "Мат. грамотность"];
-const options = [
-  { id: "A", text: "x = 3" },
-  { id: "B", text: "x = −1 и x = 5" },
-  { id: "C", text: "x = 5" },
-  { id: "D", text: "x = 7" },
-];
+function first(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
 
-export default function PracticePage() {
-  const [subject, setSubject] = useState(subjects[0]);
-  const [mode, setMode] = useState<"topics" | "mistakes">("topics");
-  const [selected, setSelected] = useState("B");
-  const [checked, setChecked] = useState(true);
-  const [query, setQuery] = useState("");
-  const [reply, setReply] = useState("");
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const query = await searchParams;
+  const lang = await resolveLanguage(first(query.lang));
+  return { title: lang === "kk" ? "Жаттығу және қателер · Qadam" : "Тренажёр и ошибки · Qadam" };
+}
+
+async function Content({ searchParams }: Props) {
+  await connection();
+  const query = await searchParams;
+  const lang = await resolveLanguage(first(query.lang));
+  const user = await currentUser();
+  if (!user) redirect(`/account?returnTo=%2Fpractice&lang=${lang}`);
+  const db = getDb();
+  const [subjectRows, countRows, attempts] = await Promise.all([
+    db.subject.findMany({
+      orderBy: { nameRu: "asc" },
+      select: { id: true, code: true, nameRu: true, nameKk: true },
+    }),
+    db.question.groupBy({
+      by: ["subjectId"],
+      where: { topic: { not: "Без темы" } },
+      _count: { _all: true },
+    }),
+    db.answerAttempt.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+      select: {
+        correct: true,
+        createdAt: true,
+        question: {
+          select: {
+            id: true,
+            subjectId: true,
+            topic: true,
+            type: true,
+            textRu: true,
+            textKk: true,
+            optionsRu: true,
+            optionsKk: true,
+            correctOptionIds: true,
+            explanationRu: true,
+            explanationKk: true,
+            subject: { select: { nameRu: true, nameKk: true } },
+          },
+        },
+      },
+    }),
+  ]);
+
+  const countsBySubject = new Map(
+    countRows.map((row) => [row.subjectId, row._count._all] as const),
+  );
+  const subjects: PracticeSubject[] = subjectRows
+    .map((subject) => {
+      const count = countsBySubject.get(subject.id) ?? 0;
+      return {
+        id: subject.id,
+        code: subject.code,
+        nameRu: subject.nameRu,
+        nameKk: subject.nameKk,
+        available: Boolean(parquetSubjectByCode[subject.code]) && count > 0,
+        count,
+      };
+    })
+    .sort((a, b) => {
+      if (a.available !== b.available) return a.available ? -1 : 1;
+      return a.nameRu.localeCompare(b.nameRu);
+    });
+
+  const seen = new Set<string>();
+  const mistakes: PracticeMistake[] = [];
+  for (const attempt of attempts) {
+    const question = attempt.question;
+    if (seen.has(question.id)) continue;
+    seen.add(question.id);
+    if (attempt.correct) continue;
+    const parsed = toPracticeQuestion(
+      question,
+      question.subjectId,
+      lang === "kk" ? question.subject.nameKk : question.subject.nameRu,
+      lang,
+    );
+    if (parsed.options.length === 0 || parsed.correct.length === 0) continue;
+    mistakes.push({
+      ...parsed,
+      wrongAt: attempt.createdAt.toISOString(),
+    });
+    if (mistakes.length >= 30) break;
+  }
 
   return (
-    <PlatformShell titleRu="Тренажёр и ошибки" titleKk="Жаттығу және қателер" subtitleRu="Короткая практика по темам и вопросам из пробников" subtitleKk="Тақырыптар мен сынақ сұрақтарына арналған қысқа жаттығу">
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="min-w-0">
-          <div className="flex flex-wrap gap-2">
-            {(["topics", "mistakes"] as const).map((item) => <button key={item} onClick={() => setMode(item)} className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${mode === item ? "bg-indigo-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>{item === "topics" ? "Тренировка по темам" : "Мои ошибки"}</button>)}
-          </div>
-          <div className="mt-4 flex gap-2 overflow-x-auto pb-2">{subjects.map((item) => <button key={item} onClick={() => setSubject(item)} className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${subject === item ? "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>{item}</button>)}</div>
-          <article className="mt-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-8">
-            <div className="flex items-center justify-between"><span className="text-sm font-semibold text-slate-500">Задание 4 из 15 · Логарифмы</span><button onClick={() => { setSelected(""); setChecked(false); }} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm text-slate-500 hover:bg-slate-50"><RotateCcw size={16}/> Сбросить</button></div>
-            <h2 className="mt-6 text-xl font-bold leading-8 text-slate-950 sm:text-2xl">Решите уравнение: log₂(x − 3) + log₂(x − 1) = 3</h2>
-            <div className="mt-6 space-y-3">{options.map((option) => <button key={option.id} onClick={() => { setSelected(option.id); setChecked(false); }} className={`flex min-h-14 w-full items-center gap-3 rounded-2xl border p-4 text-left text-sm font-medium ${selected === option.id ? option.id === "C" && checked ? "border-emerald-300 bg-emerald-50" : "border-indigo-300 bg-indigo-50" : checked && option.id === "C" ? "border-emerald-300 bg-emerald-50" : "border-slate-200 hover:border-indigo-200"}`}><span className="grid size-8 shrink-0 place-items-center rounded-full border border-current text-xs font-bold">{option.id}</span>{option.text}{checked && option.id === "C" && <CheckCircle2 className="ml-auto text-emerald-600" size={19}/ >}{checked && selected === option.id && option.id !== "C" && <XCircle className="ml-auto text-rose-600" size={19}/>}</button>)}</div>
-            {checked && <div className="mt-5 rounded-2xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-950"><p className="font-bold">Правильный ответ: C — x = 5</p><p className="mt-2">1. Область допустимых значений: x &gt; 3. 2. Объединяем логарифмы: log₂((x − 3)(x − 1)) = 3. 3. Получаем x² − 4x − 5 = 0, корни 5 и −1. 4. Корень −1 не входит в ОДЗ, поэтому ответ x = 5.</p></div>}
-            <div className="mt-6 flex flex-wrap gap-3"><button onClick={() => setChecked(true)} className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white hover:bg-indigo-700">Проверить ответ <ArrowRight size={17}/></button><button onClick={() => setSelected("")} className="min-h-12 rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700">Пропустить</button></div>
-          </article>
-        </section>
-        <aside className="h-fit rounded-3xl border border-indigo-100 bg-white p-5 sm:p-6"><span className="grid size-10 place-items-center rounded-xl bg-indigo-50 text-indigo-700"><Sparkles size={20}/></span><h2 className="mt-4 text-lg font-bold">ИИ-наставник</h2><p className="mt-2 text-sm leading-6 text-slate-600">Задай вопрос по решению — наставник поможет разобраться в шаге.</p><form onSubmit={(event) => { event.preventDefault(); setReply("Сначала проверь область допустимых значений: оба аргумента логарифмов должны быть положительными. Поэтому x − 3 > 0, то есть x > 3. После решения уравнения оставь только корни, подходящие под это условие."); }} className="mt-4"><textarea value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Почему x = −1 не подходит?" className="min-h-24 w-full resize-y rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-indigo-400"/><button className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 text-sm font-bold text-white"><Send size={16}/> Спросить наставника</button></form>{reply && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">{reply}</p>}</aside>
-      </div>
-    </PlatformShell>
+    <PracticeView
+      subjects={subjects}
+      initialMistakes={mistakes}
+      initialTab={first(query.tab) === "mistakes" ? "mistakes" : "topics"}
+      initialLang={lang}
+      userName={user.name}
+      subscription={{ active: hasSubscription(user) }}
+    />
   );
 }
+
+export default function PracticePage(props: Props) {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto mt-16 h-48 max-w-3xl animate-pulse rounded-2xl bg-indigo-50" />
+      }
+    >
+      <Content {...props} />
+    </Suspense>
+  );
+}
+
+export const instant = false;

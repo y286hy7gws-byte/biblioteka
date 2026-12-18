@@ -29,7 +29,11 @@ type Test = {
   }[];
 };
 
-export async function loadTest(variantId: string, selection: Selection, premium = false): Promise<Test | null> {
+export async function loadTest(
+  variantId: string,
+  selection: Selection,
+  premium = false,
+): Promise<Test | null> {
   if (!process.env.DATABASE_URL && process.env.NODE_ENV === "development") {
     if ((variantId !== "free" && variantId !== demoVariant.id) || !demoVariant.isFree) return null;
     const kk = selection.lang === "kk";
@@ -46,10 +50,13 @@ export async function loadTest(variantId: string, selection: Selection, premium 
             type: item.type as Question["type"],
             text: kk ? item.textKk : item.textRu,
             options: (kk ? item.optionsKk : item.optionsRu) as Option[],
-            context: code === "reading" ? {
-              text: kk ? readingGroup.contextTextKk : readingGroup.contextTextRu,
-              imageUrl: null,
-            } : null,
+            context:
+              code === "reading"
+                ? {
+                    text: kk ? readingGroup.contextTextKk : readingGroup.contextTextRu,
+                    imageUrl: null,
+                  }
+                : null,
           },
           correct: item.correctOptionIds,
           explanation: kk ? item.explanationKk : item.explanationRu,
@@ -57,7 +64,11 @@ export async function loadTest(variantId: string, selection: Selection, premium 
       };
     });
     if (selected.some((subject) => subject === null)) return null;
-    return { id: demoVariant.id, title: kk ? demoVariant.titleKk : demoVariant.titleRu, subjects: selected.filter((subject) => subject !== null) };
+    return {
+      id: demoVariant.id,
+      title: kk ? demoVariant.titleKk : demoVariant.titleRu,
+      subjects: selected.filter((subject) => subject !== null),
+    };
   }
 
   const codes = [...mandatorySubjects, selection.p1, selection.p2];
@@ -85,7 +96,8 @@ export async function loadTest(variantId: string, selection: Selection, premium 
       code,
       name: (kk ? rows[0]?.subject.nameKk : rows[0]?.subject.nameRu) ?? code,
       questions: rows.map((row) => {
-        if (row.type !== "SINGLE" && row.type !== "MULTIPLE") throw new Error("Invalid question type.");
+        if (row.type !== "SINGLE" && row.type !== "MULTIPLE")
+          throw new Error("Invalid question type.");
         const question: Question = {
           id: row.id,
           type: row.type,
