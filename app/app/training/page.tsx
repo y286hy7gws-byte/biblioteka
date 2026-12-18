@@ -1,3 +1,4 @@
+import { currentUser, hasSubscription } from "@/lib/account";
 import { getDb } from "@/lib/db";
 import { resolveLanguage } from "@/lib/i18n-server";
 import { parquetSubjectByCode } from "@/lib/parquet-import";
@@ -11,7 +12,7 @@ export default async function TrainingPage({
   const query = await searchParams;
   const lang = await resolveLanguage(query.lang);
   const db = getDb();
-  const [subjectRows, countRows] = await Promise.all([
+  const [subjectRows, countRows, user] = await Promise.all([
     db.subject.findMany({
       orderBy: { nameRu: "asc" },
       select: { id: true, code: true, nameRu: true, nameKk: true },
@@ -21,7 +22,9 @@ export default async function TrainingPage({
       where: { topic: { not: "Без темы" } },
       _count: { _all: true },
     }),
+    currentUser(),
   ]);
+  const subscriptionActive = hasSubscription(user);
   const counts = new Map(countRows.map((row) => [row.subjectId, row._count._all] as const));
   const subjects = subjectRows
     .map((subject) => {
@@ -45,7 +48,7 @@ export default async function TrainingPage({
       <p className="mt-2 text-slate-500">
         {kk ? "Пәнді таңдап, 10 сұрақты орындаңыз." : "Выберите предмет и выполните 10 вопросов."}
       </p>
-      <Training lang={lang} subjects={subjects} />
+      <Training lang={lang} subjects={subjects} subscriptionActive={subscriptionActive} />
     </>
   );
 }

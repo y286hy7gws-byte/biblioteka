@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import PlatformShell from "@/components/platform-shell";
+import SubscriptionPaywall from "@/components/subscription-paywall";
 import { localizeTopic, type Language } from "@/lib/i18n";
 import {
   toPracticeQuestion,
@@ -155,6 +156,7 @@ export default function PracticeView({
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paywall, setPaywall] = useState<{ subjectName: string | null } | null>(null);
 
   useEffect(() => {
     // Refresh mistakes after a server round-trip when the language changes.
@@ -197,15 +199,23 @@ export default function PracticeView({
   }
 
   async function startTopics(subject: PracticeSubject) {
+    const name = subjectLabel(subject);
+    if (!subscription.active) {
+      setPaywall({ subjectName: name });
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const response = await fetch(`/api/training?subject=${encodeURIComponent(subject.id)}`);
       const data = await response.json().catch(() => null);
       if (!response.ok) {
+        if (data?.error === "subscription_required") {
+          setPaywall({ subjectName: name });
+          return;
+        }
         throw new Error(data?.error === "unauthorized" ? t.loginRequired : t.loadError);
       }
-      const name = subjectLabel(subject);
       const questions = ((data?.questions ?? []) as RawQuestion[])
         .map((item) => toPracticeQuestion(item, subject.id, name, lang))
         .filter(
@@ -231,6 +241,10 @@ export default function PracticeView({
 
   function startMistakes() {
     if (!mistakes.length) return;
+    if (!subscription.active) {
+      setPaywall({ subjectName: null });
+      return;
+    }
     beginSession({
       source: "mistakes",
       subjectId: "",
@@ -263,6 +277,10 @@ export default function PracticeView({
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
+        if (data?.error === "subscription_required") {
+          setPaywall({ subjectName: session.label });
+          return;
+        }
         throw new Error(data?.error === "unauthorized" ? t.loginRequired : t.checkError);
       }
       const correct = Boolean(data?.correct);
@@ -684,6 +702,12 @@ export default function PracticeView({
           )}
         </section>
       )}
+      <SubscriptionPaywall
+        open={paywall !== null}
+        lang={lang}
+        subjectName={paywall?.subjectName ?? null}
+        onClose={() => setPaywall(null)}
+      />
     </PlatformShell>
   );
 }

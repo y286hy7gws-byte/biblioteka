@@ -1,6 +1,6 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { currentUser } from "@/lib/account";
+import { currentUser, hasSubscription } from "@/lib/account";
 import { getDb } from "@/lib/db";
 import { recordStudyActivity } from "@/lib/study-activity";
 
@@ -20,6 +20,8 @@ const answerInput = z.object({
 export async function GET(request: NextRequest) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!hasSubscription(user))
+    return NextResponse.json({ error: "subscription_required" }, { status: 403 });
   const params = z
     .object({
       subject: z.string().min(1).max(128),
@@ -54,6 +56,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!hasSubscription(user))
+    return NextResponse.json({ error: "subscription_required" }, { status: 403 });
   const body: unknown = await request.json().catch(() => null);
   const session = sessionInput.safeParse(body);
   const db = getDb();

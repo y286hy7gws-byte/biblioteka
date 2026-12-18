@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import SubscriptionPaywall from "@/components/subscription-paywall";
 import { localizeTopic, type Language } from "@/lib/i18n";
 
 type Subject = {
@@ -38,7 +39,15 @@ function parseOptions(value: unknown): Option[] {
   });
 }
 
-export default function Training({ lang, subjects }: { lang: Language; subjects: Subject[] }) {
+export default function Training({
+  lang,
+  subjects,
+  subscriptionActive,
+}: {
+  lang: Language;
+  subjects: Subject[];
+  subscriptionActive: boolean;
+}) {
   const kk = lang === "kk";
   const [questions, setQuestions] = useState<Question[]>([]),
     [index, setIndex] = useState(0),
@@ -47,7 +56,8 @@ export default function Training({ lang, subjects }: { lang: Language; subjects:
     [busy, setBusy] = useState(false),
     [score, setScore] = useState(0),
     [sessionSubjectId, setSessionSubjectId] = useState(""),
-    [error, setError] = useState<string | null>(null);
+    [error, setError] = useState<string | null>(null),
+    [paywallSubject, setPaywallSubject] = useState<string | null>(null);
   const q = questions[index];
   const rawRu = parseOptions(q?.optionsRu);
   const rawKk = parseOptions(q?.optionsKk);
@@ -60,12 +70,20 @@ export default function Training({ lang, subjects }: { lang: Language; subjects:
 
   async function start(s: Subject) {
     if (!s.available) return;
+    if (!subscriptionActive) {
+      setPaywallSubject(subjectName(s));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const r = await fetch(`/api/training?subject=${encodeURIComponent(s.id)}`);
       const data = await r.json().catch(() => null);
       if (!r.ok) {
+        if (data?.error === "subscription_required") {
+          setPaywallSubject(subjectName(s));
+          return;
+        }
         throw new Error(
           data?.error === "unauthorized"
             ? kk
@@ -253,6 +271,12 @@ export default function Training({ lang, subjects }: { lang: Language; subjects:
           )}
         </>
       )}
+      <SubscriptionPaywall
+        open={paywallSubject !== null}
+        lang={lang}
+        subjectName={paywallSubject}
+        onClose={() => setPaywallSubject(null)}
+      />
     </div>
   );
 }
